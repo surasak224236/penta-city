@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Penta City — อาณาจักรห้าเหลี่ยม</title>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600&family=Silkscreen&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<header id="topbar"></header>
+<aside id="side" class="panel">
+  <nav id="tabs">
+    <button data-action="tab" data-tab="city">🏛️ เมือง</button>
+    <button data-action="tab" data-tab="labor">👷 แรงงาน</button>
+    <button data-action="tab" data-tab="research">🔬 วิจัย</button>
+    <button data-action="tab" data-tab="trade">⚖️ ค้า</button>
+    <button data-action="tab" data-tab="military">⚔️ ทหาร</button>
+  </nav>
+  <div id="sideContent"></div>
+</aside>
+<div id="tilePanel" class="panel hidden"></div>
+<div id="banner" class="panel hidden"></div>
+<div id="log" class="panel"></div>
+<div id="minimapWrap" class="panel"><canvas id="minimap" width="240" height="120"></canvas></div>
+<div id="toast" class="panel hidden"></div>
+<div id="help" class="panel">
+  <h2 class="title-pixel">PENTA CITY</h2>
+  <ul>
+    <li>👑 <b>เริ่มเกม:</b> คลิกพื้นที่สว่างบนแผนที่ แล้วกด "วางปราสาทที่นี่"</li>
+    <li>👷 <b>ทุกอาคารต้องมีคนงาน</b> — ประชากรที่ไม่มีงานคือ "คนว่างงาน"</li>
+    <li>🪖 ทหารเกณฑ์ได้จาก<b>คนว่างงานเท่านั้น</b></li>
+    <li>🖱️ <b>คลิก</b>พื้นที่ที่กระพริบเพื่อซื้อ/สร้าง · <b>ลาก</b>เลื่อนแผนที่ · <b>ล้อเมาส์</b>ซูม · คลิก<b>แผนที่ย่อ</b>เพื่อกระโดด</li>
+    <li>⌨️ <b>Space</b> หยุด/เล่น · <b>1/2/3</b> ความเร็ว · <b>WASD</b> เลื่อนกล้อง · <b>Esc</b> ยกเลิก</li>
+    <li>🔬 วิจัยเพื่อปลดล็อกอาคารใหม่ · ☁️ คลิกหมอกเพื่อส่งนักสำรวจ</li>
+    <li>🏺 อ้างสิทธิ์และขุดค้นโบราณสถานเพื่อรับบัพถาวร</li>
+    <li>⚔️ วิจัย "การปิดล้อม" เพื่อยึดเมืองอื่น · 🌟 พัฒนาดี = ยุคทอง · 🌑 ละเลย = ยุคมืด</li>
+  </ul>
+  <!-- ปุ่มนี้ไม่พึ่งโค้ดเกม จึงปิดกล่องได้เสมอ -->
+  <button onclick="document.getElementById('help').classList.add('hidden')">เริ่มเล่น!</button>
+</div>
+
+<!-- กล่องแจ้งปัญหา (ใส่สไตล์ไว้ในตัว จึงแสดงได้แม้ style.css ผิด) -->
+<div id="errorBox" style="display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9999;background:#5d275d;color:#fff;border:3px solid #000;padding:14px 18px;width:min(640px,92vw);max-height:80vh;overflow:auto;font:14px/1.7 sans-serif"></div>
+<div id="loadStatus" style="position:fixed;left:8px;top:54px;z-index:9998;background:rgba(0,0,0,.75);color:#ffcd75;padding:2px 8px;font:12px sans-serif"></div>
+
+<script>
+/* ตัวโหลดไฟล์ — เพิ่มไฟล์ใหม่: ใส่ชื่อในรายการนี้ (ลำดับสำคัญ) */
+const GAME_FILES = [
+  'js/core/namespace.js',
+  'js/data/config.js', 'js/data/buildings.js', 'js/data/techs.js', 'js/data/ruins.js',
+  'js/core/grid.js', 'js/core/world.js', 'js/core/game.js', 'js/core/actions.js',
+  'js/systems/time.js', 'js/systems/labor.js', 'js/systems/economy.js', 'js/systems/construction.js',
+  'js/systems/research.js', 'js/systems/trade.js', 'js/systems/ai.js', 'js/systems/military.js',
+  'js/systems/exploration.js', 'js/systems/disasters.js', 'js/systems/era.js',
+  'js/render/sprites.js', 'js/render/renderer.js', 'js/render/minimap.js',
+  'js/ui/input.js', 'js/ui/ui.js', 'js/main.js',
+];
+// ส่วนที่แต่ละไฟล์ต้องสร้าง — ใช้เช็กว่าไฟล์ครบและเป็นเวอร์ชันล่าสุด
+const REQUIRED = {
+  util: 'js/core/namespace.js', CONFIG: 'js/data/config.js', BUILDINGS: 'js/data/buildings.js',
+  TECHS: 'js/data/techs.js', RUINS: 'js/data/ruins.js', grid: 'js/core/grid.js', world: 'js/core/world.js',
+  game: 'js/core/game.js', actions: 'js/core/actions.js', labor: 'js/systems/labor.js', trade: 'js/systems/trade.js',
+  military: 'js/systems/military.js', era: 'js/systems/era.js', sprites: 'js/render/sprites.js',
+  renderer: 'js/render/renderer.js', minimap: 'js/render/minimap.js', input: 'js/ui/input.js', ui: 'js/ui/ui.js',
+};
+
+function setStatus(t) {
+  const el = document.getElementById('loadStatus');
+  el.textContent = t; el.style.display = t ? '' : 'none';
+}
+function showError(html) {
+  const box = document.getElementById('errorBox');
+  box.style.display = 'block';
+  box.innerHTML += '<div style="margin-bottom:8px">' + html + '</div>';
+}
+window.addEventListener('error', e => {
+  if (e.filename) showError('⚠️ ' + e.message + '<br><small>' + e.filename.split('/').slice(-3).join('/') + ' บรรทัด ' + e.lineno + '</small>');
+});
+
+function checkBeforeStart() {
+  const problems = [];
+  const css = getComputedStyle(document.getElementById('minimapWrap')).position;
+  if (css !== 'fixed') problems.push('<b>css/style.css</b> หายไปหรือเป็นเวอร์ชันเก่า — วางไฟล์จากข้อความ "Penta City v3" ใหม่');
+  for (const key in REQUIRED) if (!window.CG || !CG[key]) problems.push('<b>' + REQUIRED[key] + '</b> โหลดไม่สำเร็จ หรือคัดลอกมาไม่ครบ/ผิดไฟล์');
+  if (window.CG && CG.CONFIG && CG.CONFIG.SAVE_VERSION !== 3) problems.push('<b>js/data/config.js</b> เป็นเวอร์ชันเก่า');
+  return problems;
+}
+
+(function load(i) {
+  if (i >= GAME_FILES.length) return;
+  const file = GAME_FILES[i];
+  if (file === 'js/main.js') {
+    const p = checkBeforeStart();
+    if (p.length) {
+      setStatus('❌ พบปัญหา ' + p.length + ' จุด');
+      showError('❌ <b>ไฟล์ไม่ครบหรือผิดเวอร์ชัน:</b><br>• ' + p.join('<br>• '));
+      return;
+    }
+  }
+  setStatus('⏳ กำลังโหลด ' + (i + 1) + '/' + GAME_FILES.length + ': ' + file);
+  const el = document.createElement('script');
+  el.src = file;
+  el.onload = () => load(i + 1);
+  el.onerror = () => {
+    setStatus('❌ ไม่พบไฟล์ ' + file);
+    showError('❌ ไม่พบไฟล์ <b>' + file + '</b><br>ต้องอยู่ที่ <code>penta-city\\' + file.replace(/\//g, '\\') +
+      '</code><br><small>ตรวจชื่อโฟลเดอร์ และชื่อไฟล์ต้องไม่ลงท้ายด้วย .txt</small>');
+  };
+  document.body.appendChild(el);
+})(0);
+</script>
+</body>
+</html>
